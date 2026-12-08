@@ -24,6 +24,7 @@ export function IndomaretHome() {
 
   const lenisRef = useRef<Lenis | null>(null);
   const shelfSTRef = useRef<ScrollTrigger | null>(null);
+  const shelfJumpRef = useRef<((index: number) => void) | null>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const shelfFillRef = useRef<HTMLDivElement>(null);
   const preloaderRef = useRef<HTMLDivElement>(null);
@@ -191,32 +192,82 @@ export function IndomaretHome() {
               });
 
               const shelfObj = { frame: 0 };
-              const shelfTL = gsap.timeline({
-                scrollTrigger: {
-                  trigger: '#produk',
-                  pin: '#shelf-pin',
-                  start: 'top top',
-                  end: '+=2400',
-                  scrub: 0.65,
-                  onUpdate: (self) => {
-                    shelfSeq.draw(shelfObj.frame);
-                    if (shelfFillRef.current) {
-                      shelfFillRef.current.style.width = `${Math.round(self.progress * 100)}%`;
-                    }
-                    setActiveCat(Math.min(PRODUCT_CATEGORIES.length - 1, Math.floor(self.progress * PRODUCT_CATEGORIES.length)));
+              const mm = gsap.matchMedia();
+
+              shelfJumpRef.current = (index: number) => {
+                setActiveCat(index);
+                const st = shelfSTRef.current;
+                if (st && lenisRef.current && window.innerWidth > 900) {
+                  const targetY = st.start + ((index + 0.5) / PRODUCT_CATEGORIES.length) * (st.end - st.start);
+                  lenisRef.current.scrollTo(targetY, { duration: 0.9 });
+                  return;
+                }
+                const targetFrame = Math.round(((index + 0.5) / PRODUCT_CATEGORIES.length) * (shelfSeq.count - 1));
+                gsap.to(shelfObj, {
+                  frame: targetFrame,
+                  duration: 0.65,
+                  ease: 'power2.out',
+                  onUpdate: () => shelfSeq.draw(shelfObj.frame),
+                });
+                if (shelfFillRef.current) {
+                  shelfFillRef.current.style.width = `${Math.round(((index + 1) / PRODUCT_CATEGORIES.length) * 100)}%`;
+                }
+              };
+
+              mm.add('(min-width: 901px)', () => {
+                const shelfTL = gsap.timeline({
+                  scrollTrigger: {
+                    trigger: '#produk',
+                    pin: '#shelf-pin',
+                    start: 'top top',
+                    end: '+=2400',
+                    scrub: 0.65,
+                    onUpdate: (self) => {
+                      shelfSeq.draw(shelfObj.frame);
+                      if (shelfFillRef.current) {
+                        shelfFillRef.current.style.width = `${Math.round(self.progress * 100)}%`;
+                      }
+                      setActiveCat(Math.min(PRODUCT_CATEGORIES.length - 1, Math.floor(self.progress * PRODUCT_CATEGORIES.length)));
+                    },
                   },
-                },
+                });
+                shelfTL.to(shelfObj, { frame: shelfSeq.count - 1, ease: 'none', duration: 1 });
+                shelfSTRef.current = shelfTL.scrollTrigger ?? null;
+
+                const diveObj = { frame: 0 };
+                const diveTL = gsap.timeline({
+                  scrollTrigger: {
+                    trigger: '#penutup',
+                    pin: '#dive-pin',
+                    start: 'top top',
+                    end: '+=2000',
+                    scrub: 0.65,
+                    onUpdate: () => diveSeq.draw(diveObj.frame),
+                  },
+                });
+                diveTL
+                  .to(diveObj, { frame: diveSeq.count - 1, ease: 'none', duration: 0.74 }, 0)
+                  .to('#dive-copy', { opacity: 1, y: 0, ease: 'power3.out', duration: 0.36 }, 0.58);
+
+                return () => {
+                  shelfSTRef.current = null;
+                };
               });
-              shelfTL.to(shelfObj, { frame: shelfSeq.count - 1, ease: 'none', duration: 1 });
-              shelfSTRef.current = shelfTL.scrollTrigger ?? null;
+
+              mm.add('(max-width: 900px)', () => {
+                shelfSeq.draw(Math.round(shelfSeq.count * 0.25));
+                if (shelfFillRef.current) shelfFillRef.current.style.width = '20%';
+                diveSeq.draw(diveSeq.count - 1);
+                gsap.set('#dive-copy', { opacity: 1, y: 0 });
+              });
 
               gsap.from('.srv-card', {
-                y: 65,
+                y: 50,
                 opacity: 0,
-                duration: 0.85,
-                stagger: 0.14,
+                duration: 0.75,
+                stagger: 0.12,
                 ease: 'power3.out',
-                scrollTrigger: { trigger: '.services-grid', start: 'top 80%' },
+                scrollTrigger: { trigger: '.services-grid', start: 'top 85%' },
               });
 
               const statState = { gerai: 9368, prov: 13, emp: 77386 };
@@ -237,21 +288,6 @@ export function IndomaretHome() {
                   },
                 },
               });
-
-              const diveObj = { frame: 0 };
-              const diveTL = gsap.timeline({
-                scrollTrigger: {
-                  trigger: '#penutup',
-                  pin: '#dive-pin',
-                  start: 'top top',
-                  end: '+=2000',
-                  scrub: 0.65,
-                  onUpdate: () => diveSeq.draw(diveObj.frame),
-                },
-              });
-              diveTL
-                .to(diveObj, { frame: diveSeq.count - 1, ease: 'none', duration: 0.74 }, 0)
-                .to('#dive-copy', { opacity: 1, y: 0, ease: 'power3.out', duration: 0.36 }, 0.58);
             });
           }
         };
@@ -271,10 +307,7 @@ export function IndomaretHome() {
   }, []);
 
   const jumpToCategory = (index: number) => {
-    const st = shelfSTRef.current;
-    if (!st || !lenisRef.current) return;
-    const targetY = st.start + ((index + 0.5) / PRODUCT_CATEGORIES.length) * (st.end - st.start);
-    lenisRef.current.scrollTo(targetY, { duration: 0.9 });
+    shelfJumpRef.current?.(index);
   };
 
   const navigateSection = (id: string) => {
